@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Usage</title>
+<style>
+  :root {
+    --canvas: transparent;
+    --surface: rgba(255, 255, 255, .55);
+    --surface-edge: rgba(255, 255, 255, .7);
+    --raised: rgba(255, 255, 255, .92);
+    --fg: #0b1220;
+    --fg-2: #2b3445;
+    --muted: rgba(15, 23, 42, .58);
+    --faint: rgba(15, 23, 42, .4);
+    --line: rgba(15, 23, 42, .08);
+    --line-2: rgba(15, 23, 42, .06);
+    --track: rgba(15, 23, 42, .08);
+    --seg: rgba(15, 23, 42, .06);
+    --accent: #006fff;
+    --accent-soft: rgba(0, 111, 255, .12);
+    --accent-fg: #0057d9;
+    --ok: #10b981;
+    --warn-bg: rgba(255, 196, 0, .16);
+    --warn-line: rgba(214, 150, 0, .3);
+    --warn-fg: #7a4f00;
+    --highlight: inset 0 1px 0 rgba(255, 255, 255, .8);
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, .06);
+    --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 6px 20px rgba(15, 23, 42, .05);
+    --c1: #006fff; --c2: #7c5cff; --c3: #14b8a6; --c4: #f59e0b; --c5: #ec4899; --c6: #64748b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface: rgba(255, 255, 255, .06);
+      --surface-edge: rgba(255, 255, 255, .1);
+      --raised: rgba(255, 255, 255, .16);
+      --fg: #f5f7fa;
+      --fg-2: #d5dbe4;
+      --muted: rgba(235, 240, 248, .6);
+      --faint: rgba(235, 240, 248, .38);
+      --line: rgba(255, 255, 255, .08);
+      --line-2: rgba(255, 255, 255, .06);
+      --track: rgba(255, 255, 255, .1);
+      --seg: rgba(255, 255, 255, .07);
+      --accent: #3d8bff;
+      --accent-soft: rgba(61, 139, 255, .2);
+      --accent-fg: #8ab8ff;
+      --warn-bg: rgba(245, 158, 11, .14);
+      --warn-line: rgba(245, 158, 11, .3);
+      --warn-fg: #fcd34d;
+      --highlight: inset 0 1px 0 rgba(255, 255, 255, .08);
+      --shadow-sm: none;
+      --shadow: 0 6px 20px rgba(0, 0, 0, .18);
+      --c1: #3d8bff; --c2: #9b83ff; --c3: #2dd4bf; --c4: #fbbf24; --c5: #f472b6; --c6: #94a3b8;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; background: var(--canvas); color: var(--fg);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased; -webkit-user-select: none; user-select: none; cursor: default;
+  }
+  html { height: 100%; border-radius: 16px; overflow: hidden; }
+  body { height: 100%; padding: 14px 14px 16px; overflow-y: auto; border-radius: 16px; }
+  body::-webkit-scrollbar { display: none; }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+  /* Header */
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .mark {
+    width: 28px; height: 28px; border-radius: 8px; flex: none;
+    background: linear-gradient(145deg, #3d8bff, #006fff 55%, #0050d0);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 1px 2px rgba(0, 80, 208, .3);
+    display: grid; place-items: center;
+  }
+  .mark svg { width: 15px; height: 15px; }
+  .title { flex: 1; min-width: 0; }
+  .title h1 { font-size: 14px; font-weight: 600; letter-spacing: -.01em; margin: 0; }
+  .title .sub { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .live { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent); }
+  .icon-btn {
+    width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--surface-edge); background: var(--surface);
+    color: var(--muted); display: grid; place-items: center; cursor: pointer; box-shadow: var(--highlight), var(--shadow-sm);
+    transition: color .15s, background .15s;
+  }
+  .icon-btn:hover { color: var(--fg); background: var(--raised); }
+  button { outline: none; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .icon-btn svg { width: 14px; height: 14px; }
+  .icon-btn.spin svg { animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Segmented control (Apple-style) */
+  .seg { display: flex; background: var(--seg); border-radius: 10px; padding: 2px; gap: 2px; }
+  .seg button {
+    flex: 1; min-width: 0; border: 0; background: none; color: var(--muted);
+    padding: 5px 8px; border-radius: 8px; font: inherit; font-size: 12px; font-weight: 500; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .15s, background .15s;
+  }
+  .seg button:hover { color: var(--fg); }
+  .seg button.on { background: var(--raised); color: var(--fg); box-shadow: var(--highlight), 0 1px 3px rgba(0,0,0,.1), 0 0 0 .5px rgba(0,0,0,.05); }
+  #profiles { margin-bottom: 12px; }
+  #profiles.hidden { display: none; }
+
+  /* Cards */
+  .card {
+    background: var(--surface); border: 1px solid var(--surface-edge); border-radius: 14px; margin-bottom: 10px;
+    box-shadow: var(--highlight), var(--shadow);
+    -webkit-backdrop-filter: saturate(160%) blur(20px); backdrop-filter: saturate(160%) blur(20px);
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 0; }
+  .card-head h2 { font-size: 12px; font-weight: 600; margin: 0; color: var(--fg-2); }
+  .card-head .hint { font-size: 11px; color: var(--faint); }
+  .card-body { padding: 12px 14px 14px; }
+
+  /* Underline tabs (Stripe / Tailwind UI) */
+  .tabs { display: flex; gap: 16px; padding: 0 14px; border-bottom: 1px solid var(--line-2); }
+  .tabs button {
+    border: 0; background: none; font: inherit; font-size: 12px; font-weight: 500; color: var(--muted);
+    padding: 11px 0 9px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
+    transition: color .15s, border-color .15s;
+  }
+  .tabs button:hover { color: var(--fg); }
+  .tabs button.on { color: var(--accent-fg); border-color: var(--accent); }
+
+  /* Hero metric */
+  .hero-label { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+  .hero { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 12px; }
+  .hero .value { font-size: 32px; font-weight: 600; letter-spacing: -.03em; line-height: 1.1; }
+  .badge {
+    display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px;
+    font-size: 11px; font-weight: 500; background: var(--accent-soft); color: var(--accent-fg);
+  }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line-2); border-radius: 10px; overflow: hidden; background: var(--line-2); }
+  .stat { padding: 8px 10px; }
+  .stat + .stat { border-left: 1px solid var(--line-2); }
+  .stat .k { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-weight: 500; }
+  .stat .v { font-size: 14px; font-weight: 600; margin-top: 1px; letter-spacing: -.01em; }
+
+  /* Stacked bar */
+  .stack { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--track); gap: 2px; margin: 14px 0 10px; }
+  .stack span { display: block; height: 100%; transition: flex-grow .35s ease; }
+  .legend { display: grid; grid-template-columns: 1fr; gap: 5px; }
+  .legend .li { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 2.5px; flex: none; }
+  .legend .n { color: var(--fg-2); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend .v { color: var(--muted); }
+
+  /* Ranked list (UniFi-style table rows) */
+  .rows { padding: 4px 0 6px; }
+  .row { padding: 8px 14px; }
+  .row + .row { border-top: 1px solid var(--line-2); }
+  .row-top { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .row-top .n { flex: 1; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-top .pct { color: var(--faint); font-size: 11.5px; width: 34px; text-align: right; }
+  .row-top .c { font-weight: 600; min-width: 52px; text-align: right; }
+  .meter { height: 4px; background: var(--track); border-radius: 2px; overflow: hidden; }
+  .meter span { display: block; height: 100%; border-radius: 2px; transition: width .35s ease; min-width: 2px; }
+  .row-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* Period comparison */
+  .cmp { display: grid; grid-template-columns: 74px 1fr 60px; align-items: center; gap: 10px; padding: 7px 0; }
+  .cmp .n { font-size: 12px; color: var(--fg-2); font-weight: 500; }
+  .cmp .c { text-align: right; font-weight: 600; }
+  .cmp .meter { height: 6px; border-radius: 3px; }
+  .cmp.on .n { color: var(--accent-fg); }
+
+  .empty { color: var(--muted); text-align: center; padding: 18px 0; font-size: 12px; }
+
+  /* Banner (Shopify-style) */
+  .banner {
+    display: flex; gap: 8px; align-items: flex-start; padding: 9px 11px; border-radius: 12px; margin-bottom: 10px;
+    background: var(--warn-bg); border: 1px solid var(--warn-line); color: var(--warn-fg); font-size: 11.5px; line-height: 1.45;
+  }
+  .banner svg { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+  .banner:empty, .banner.hidden { display: none; }
+
+  footer { color: var(--faint); font-size: 11px; line-height: 1.45; padding: 2px 2px 0; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><path d="M3 13V9M8 13V3M13 13V6"/></svg>
+    </div>
+    <div class="title">
+      <h1>AI Usage</h1>
+      <div class="sub"><span class="live"></span><span id="updated">Loading…</span></div>
+    </div>
+    <button class="icon-btn" id="refresh" title="Refresh" aria-label="Refresh">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v3h-3"/>
+      </svg>
+    </button>
+  </header>
+
+  <div class="seg" id="profiles"></div>
+
+  <div class="card">
+    <div class="tabs" id="periods"></div>
+    <div class="card-body">
+      <div class="hero-label" id="hero-label">Estimated spend</div>
+      <div class="hero"><span class="value num" id="hero-value">—</span><span class="badge" id="hero-badge"></span></div>
+      <div class="stats">
+        <div class="stat"><div class="k">Tokens</div><div class="v num" id="s-tokens">—</div></div>
+        <div class="stat"><div class="k">Messages</div><div class="v num" id="s-msgs">—</div></div>
+        <div class="stat"><div class="k">Per msg</div><div class="v num" id="s-avg">—</div></div>
+      </div>
+      <div class="stack" id="stack"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2 id="list-title">By model</h2><span class="hint" id="list-hint"></span></div>
+    <div class="rows" id="list"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Spend over time</h2><span class="hint">Bars scaled to largest</span></div>
+    <div class="card-body" id="compare" style="padding-top:6px;padding-bottom:8px"></div>
+  </div>
+
+  <div class="banner hidden" id="warn">
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 1.8 15 14H1z" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.8v.1"/></svg>
+    <span id="warn-text"></span>
+  </div>
+
+  <footer>Estimates from Claude Code logs at API list rates. Subscription plans are billed differently.</footer>
+
+<script>
+const { invoke } = window.__TAURI__.core;
+const { listen } = window.__TAURI__.event;
+
+const COLORS = ["--c1", "--c2", "--c3", "--c4", "--c5", "--c6"].map(v => `var(${v})`);
+const PERIODS = [["today", "Today"], ["week", "This week"], ["month", "Last 30 days"]];
+let selected = "All";
+let period = "today";
+let data = null;
+
+const $ = id => document.getElementById(id);
+const money = n => "$" + (n >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 0 }) : n >= 100 ? n.toFixed(0) : n.toFixed(2));
+const tok = n => n >= 1e9 ? (n/1e9).toFixed(2)+"B" : n >= 1e6 ? (n/1e6).toFixed(1)+"M" : n >= 1e3 ? Math.round(n/1e3)+"K" : String(n);
+const total = b => b.input + b.output + b.cache_write + b.cache_read;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const prettyModel = m => m.replace(/^claude-/, "").replace(/-\d{8}$/, "");
+const pct = (v, s) => s > 0 ? Math.round(v / s * 100) + "%" : "0%";
+
+function buttons(el, items, current, onPick) {
+  el.innerHTML = items.map(([v, label]) =>
+    `<button data-v="${esc(v)}" class="${v === current ? "on" : ""}">${esc(label)}</button>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => onPick(b.dataset.v));
+}
+
+function renderHero() {
+  const t = data[period].total;
+  const label = PERIODS.find(([k]) => k === period)[1];
+  $("hero-label").textContent = `Estimated spend · ${label.toLowerCase()}`;
+  $("hero-value").textContent = money(t.cost);
+  $("hero-badge").textContent = selected === "All" ? "All profiles" : selected;
+  $("s-tokens").textContent = tok(total(t));
+  $("s-msgs").textContent = t.messages.toLocaleString();
+  $("s-avg").textContent = t.messages ? money(t.cost / t.messages) : "—";
+
+  const parts = [
+    ["Input", t.cost_input, t.input], ["Output", t.cost_output, t.output],
+    ["Cache write", t.cost_cache_write, t.cache_write], ["Cache read", t.cost_cache_read, t.cache_read],
+  ];
+  $("stack").innerHTML = t.cost > 0
+    ? parts.filter(p => p[1] > 0).map(([n, c], i) =>
+        `<span style="flex-grow:${c};background:${COLORS[parts.findIndex(p => p[0] === n)]}" title="${n}: ${money(c)}"></span>`).join("")
+    : "";
+  $("legend").innerHTML = parts.map(([n, c, k], i) =>
+    `<div class="li"><span class="dot" style="background:${COLORS[i]}"></span>
+      <span class="n">${n}</span><span class="v num">${money(c)} · ${tok(k)}</span></div>`).join("");
+}
+
+function renderList() {
+  const p = data[period];
+  const byProfile = selected === "All" && data.profiles.length > 1;
+  $("list-title").textContent = byProfile ? "By profile" : "By model";
+  const src = byProfile ? p.by_profile : p.by_model;
+  const items = Object.entries(src)
+    .map(([name, b]) => ({ name: byProfile ? name : prettyModel(name), b }))
+    .filter(i => i.b.cost > 0).sort((a, b) => b.b.cost - a.b.cost);
+  $("list-hint").textContent = items.length ? "% of period spend" : "";
+  if (!items.length) { $("list").innerHTML = `<div class="empty">No usage in this period</div>`; return; }
+  const max = items[0].b.cost, sum = p.total.cost;
+  $("list").innerHTML = items.map((it, i) => `
+    <div class="row">
+      <div class="row-top">
+        <span class="dot" style="background:${COLORS[i % COLORS.length]}"></span>
+        <span class="n">${esc(it.name)}</span>
+        <span class="pct num">${pct(it.b.cost, sum)}</span>
+        <span class="c num">${money(it.b.cost)}</span>
+      </div>
+      <div class="meter"><span style="width:${(it.b.cost / max * 100).toFixed(1)}%;background:${COLORS[i % COLORS.length]}"></span></div>
+      <div class="row-sub num">${tok(total(it.b))} tokens · ${it.b.messages.toLocaleString()} messages</div>
+    </div>`).join("");
+}
+
+function renderCompare() {
+  const max = Math.max(...PERIODS.map(([k]) => data[k].total.cost), 0.0001);
+  $("compare").innerHTML = PERIODS.map(([k, label]) => {
+    const c = data[k].total.cost;
+    return `<div class="cmp ${k === period ? "on" : ""}">
+      <span class="n">${label}</span>
+      <div class="meter"><span style="width:${(c / max * 100).toFixed(1)}%;background:${k === period ? "var(--accent)" : "var(--faint)"}"></span></div>
+      <span class="c num">${money(c)}</span>
+    </div>`;
+  }).join("");
+}
+
+function render() {
+  const profiles = $("profiles");
+  profiles.classList.toggle("hidden", data.profiles.length < 2);
+  buttons(profiles, [["All", "All"], ...data.profiles.map(p => [p, p])], selected, pick);
+  buttons($("periods"), PERIODS, period, v => { period = v; render(); });
+  renderHero();
+  renderList();
+  renderCompare();
+  $("updated").textContent = "Updated " + data.updated;
+  const fb = data.fallback_models;
+  $("warn").classList.toggle("hidden", !fb.length);
+  $("warn-text").textContent = fb.length
+    ? `Fallback pricing used for ${fb.map(prettyModel).join(", ")}. Add rates in config.json.` : "";
+}
+
+async function withSpin(fn) {
+  const btn = $("refresh");
+  btn.classList.add("spin");
+  try { await fn(); } finally { setTimeout(() => btn.classList.remove("spin"), 300); }
+}
+
+async function pick(p) {
+  selected = p;
+  await withSpin(async () => { data = await invoke("set_profile", { profile: p }); render(); });
+}
+
+async function load() {
+  await withSpin(async () => { data = await invoke("get_usage", { profile: selected }); render(); });
+}
+
+$("refresh").onclick = load;
+listen("refresh", load);
+load();
+</script>
+</body>
+</html>
