@@ -26,6 +26,8 @@ Point Claude Code at a folder with `CLAUDE_CONFIG_DIR`, e.g.
     alias claudep='CLAUDE_CONFIG_DIR=~/.claude-personal claude'
 
 Plain `claude` writes to `~/.claude`, which shows up as the "Default" profile.
+To fold one folder into another profile, give both entries the same `name` in `config.json`
+(e.g. `~/.claude` and `~/.claude-personal` both as "Personal"); their usage is added together.
 
 ## Config & pricing
 On first run it writes `~/Library/Application Support/ai-usage-tray/config.json` with the

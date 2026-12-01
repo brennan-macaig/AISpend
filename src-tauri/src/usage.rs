@@ -276,7 +276,14 @@ pub fn compute(selected: &str) -> Usage {
 
     Usage {
         selected: selected.to_string(),
-        profiles: cfg.profiles.iter().map(|p| p.name.clone()).collect(),
+        // Several folders can share one profile name (e.g. ~/.claude and ~/.claude-personal);
+        // their usage merges, so list each name once, in config order.
+        profiles: cfg.profiles.iter().fold(Vec::new(), |mut v: Vec<String>, p| {
+            if !v.contains(&p.name) {
+                v.push(p.name.clone());
+            }
+            v
+        }),
         today: t,
         week: w,
         month: m,
