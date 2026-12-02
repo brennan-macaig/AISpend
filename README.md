@@ -28,6 +28,12 @@ Point Claude Code at a folder with `CLAUDE_CONFIG_DIR`, e.g.
 Plain `claude` writes to `~/.claude`, which shows up as the "Default" profile.
 To fold one folder into another profile, give both entries the same `name` in `config.json`
 (e.g. `~/.claude` and `~/.claude-personal` both as "Personal"); their usage is added together.
+A message found in more than one folder is counted once, under the first profile listed.
+
+Cowork (in the Claude desktop app) is picked up as a "Cowork" profile from
+`~/Library/Application Support/Claude/local-agent-mode-sessions` and `.../claude-code-sessions`.
+Those folders are searched recursively for transcripts; Cowork's `audit.jsonl` files are skipped.
+The Cowork log layout isn't officially documented, so this may need adjusting if it changes.
 
 ## Config & pricing
 On first run it writes `~/Library/Application Support/ai-usage-tray/config.json` with the

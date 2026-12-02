@@ -53,8 +53,26 @@ impl Default for Config {
         if profiles.is_empty() {
             profiles.push(Profile { name: "Default".into(), path: "~/.claude".into() });
         }
+        // Cowork (Claude desktop app) keeps transcripts in its own session store. Listed last so
+        // that if a message also appears under a Claude Code folder, it stays with that profile.
+        profiles.extend(cowork_profiles());
         Config { profiles, pricing, fallback_rate: Rate { input: 3.0, output: 15.0 } }
     }
+}
+
+/// Cowork session stores inside the Claude desktop app's data folder. The app is moving from
+/// `local-agent-mode-sessions` to `claude-code-sessions`, so both are included.
+pub const COWORK_DIRS: [&str; 2] = [
+    "~/Library/Application Support/Claude/local-agent-mode-sessions",
+    "~/Library/Application Support/Claude/claude-code-sessions",
+];
+
+fn cowork_profiles() -> Vec<Profile> {
+    COWORK_DIRS
+        .iter()
+        .filter(|d| expand(d).is_dir())
+        .map(|d| Profile { name: "Cowork".into(), path: d.to_string() })
+        .collect()
 }
 
 pub fn config_path() -> PathBuf {
@@ -139,12 +157,28 @@ pub fn parse_line(line: &str, profile: &str, seen: &mut HashSet<String>) -> Opti
     })
 }
 
-pub fn scan_profile(p: &Profile, since: DateTime<Local>) -> Vec<Rec> {
-    let root = expand(&p.path).join("projects");
+/// Where to look for transcripts. A Claude Code config dir keeps them in `<path>/projects`;
+/// anything else (e.g. Cowork's session store, which nests a `.claude/projects` inside each
+/// session folder) is searched recursively from `<path>` itself.
+fn scan_root(path: &str) -> PathBuf {
+    let base = expand(path);
+    let projects = base.join("projects");
+    if projects.is_dir() {
+        projects
+    } else {
+        base
+    }
+}
+
+/// `seen` is shared across profiles so a message stored in two places is only counted once.
+pub fn scan_profile(p: &Profile, since: DateTime<Local>, seen: &mut HashSet<String>) -> Vec<Rec> {
     let mut out = Vec::new();
-    let mut seen = HashSet::new();
-    for e in WalkDir::new(root).into_iter().filter_map(Result::ok) {
+    for e in WalkDir::new(scan_root(&p.path)).into_iter().filter_map(Result::ok) {
         if !e.file_type().is_file() || e.path().extension().map_or(true, |x| x != "jsonl") {
+            continue;
+        }
+        // Cowork's audit.jsonl uses a different schema and repeats the transcript; skip it.
+        if e.file_name() == "audit.jsonl" {
             continue;
         }
         // Skip files untouched since before the window we care about.
@@ -155,7 +189,7 @@ pub fn scan_profile(p: &Profile, since: DateTime<Local>) -> Vec<Rec> {
         }
         let Ok(f) = File::open(e.path()) else { continue };
         for line in BufReader::new(f).lines().map_while(Result::ok) {
-            if let Some(r) = parse_line(&line, &p.name, &mut seen) {
+            if let Some(r) = parse_line(&line, &p.name, seen) {
                 if r.ts >= since {
                     out.push(r);
                 }
@@ -257,8 +291,9 @@ pub fn compute(selected: &str) -> Usage {
     let since = week.min(month);
 
     let mut recs: Vec<Rec> = Vec::new();
+    let mut seen = HashSet::new();
     for p in &cfg.profiles {
-        recs.extend(scan_profile(p, since));
+        recs.extend(scan_profile(p, since, &mut seen));
     }
 
     let mut fallback = BTreeSet::new();
@@ -325,6 +360,27 @@ mod tests {
         assert!(parse_line(r#"{"type":"user"}"#, "p", &mut seen).is_none());
         let syn = LINE.replace("claude-sonnet-5-5", "<synthetic>");
         assert!(parse_line(&syn, "p", &mut seen).is_none());
+    }
+
+    #[test]
+    fn scans_cowork_layout_and_skips_audit() {
+        let root = std::env::temp_dir().join(format!("aiut-cowork-{}", std::process::id()));
+        let proj = root.join("org/user/local_abc/.claude/projects/-sessions-x");
+        std::fs::create_dir_all(&proj).unwrap();
+        std::fs::write(proj.join("s1.jsonl"), format!("{LINE}\n")).unwrap();
+        let audit = LINE.replace("\"m1\"", "\"m2\"");
+        std::fs::write(root.join("org/user/local_abc/audit.jsonl"), format!("{audit}\n")).unwrap();
+
+        let p = Profile { name: "Cowork".into(), path: root.to_string_lossy().into() };
+        let since = DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z").unwrap().with_timezone(&Local);
+        let mut seen = HashSet::new();
+        let recs = scan_profile(&p, since, &mut seen);
+        assert_eq!(recs.len(), 1, "transcript counted once, audit.jsonl ignored");
+        assert_eq!(recs[0].profile, "Cowork");
+
+        // A second source holding the same message must not count it again.
+        assert!(scan_profile(&p, since, &mut seen).is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
