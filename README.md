@@ -5,6 +5,21 @@ The menu bar shows today's tokens and cost as text (e.g. `5.3M · $5.27`); click
 Liquid Glass popover with Today / This week / Last 30 days, a cost breakdown by token type,
 and spend per model or per profile.
 
+## Download
+Grab the latest `.dmg` from the [Releases page](https://github.com/brennan-macaig/AISpend/releases),
+open it and drag **AI Usage Tray** to Applications. It's a universal build (Apple Silicon + Intel).
+The app isn't signed with an Apple Developer ID, so on first launch macOS will block it: open
+System Settings → Privacy & Security and click **Open Anyway**, or run
+`xattr -dr com.apple.quarantine "/Applications/AI Usage Tray.app"`.
+
+## Releasing
+No version bump needed: push a version tag and GitHub Actions builds the app and publishes it.
+
+    git tag v0.2.0 && git push origin v0.2.0
+
+The tag sets the app's version. To rebuild an existing tag, use **Run workflow** on the
+Release workflow in the Actions tab.
+
 ## Setup (one time, nothing installed system-wide)
 Requires Xcode Command Line Tools (`xcode-select --install`).
 

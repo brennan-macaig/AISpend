@@ -1,0 +1,84 @@
+name: Release
+
+# Push a version tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`) to build the macOS app
+# and publish it on the Releases page. "Run workflow" in the Actions tab rebuilds an existing tag.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to (re)build, e.g. v0.1.0"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install Rust (Apple Silicon + Intel targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-bin: true
+
+      - name: Install Tauri CLI
+        run: command -v cargo-tauri >/dev/null || cargo install tauri-cli --version "^2" --locked
+
+      - name: Build universal app and DMG
+        working-directory: src-tauri
+        run: |
+          VERSION="${TAG#v}"
+          cargo tauri build --target universal-apple-darwin --bundles app,dmg \
+            --config "{\"version\":\"$VERSION\"}"
+
+      - name: Collect release files
+        run: |
+          VERSION="${TAG#v}"
+          BUNDLE=src-tauri/target/universal-apple-darwin/release/bundle
+          mkdir -p dist
+          cp "$BUNDLE"/dmg/*.dmg "dist/AI-Usage-Tray-$VERSION-macos-universal.dmg"
+          # ditto keeps the .app's macOS metadata intact (plain zip can break it).
+          ditto -c -k --keepParent "$BUNDLE/macos/AI Usage Tray.app" "dist/AI-Usage-Tray-$VERSION-macos-universal.zip"
+          (cd dist && shasum -a 256 * > SHA256SUMS.txt)
+          ls -la dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'EOF'
+          macOS menu bar app that totals Claude Code (and Cowork) token usage and estimated cost.
+          Universal build: runs on Apple Silicon and Intel, macOS 11 or later.
+
+          **Install:** download the `.dmg`, open it, and drag **AI Usage Tray** to Applications.
+
+          **First launch:** this build isn't signed with an Apple Developer ID, so macOS will block it.
+          Open System Settings → Privacy & Security, scroll down, and click **Open Anyway**. Or run:
+
+              xattr -dr com.apple.quarantine "/Applications/AI Usage Tray.app"
+
+          Check a download against `SHA256SUMS.txt` with `shasum -a 256 -c SHA256SUMS.txt`.
+          EOF
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "AI Usage Tray $TAG" --notes-file notes.md --verify-tag
+          fi
